@@ -126,7 +126,7 @@ def generate_frames():
                                 track_id
                             )
 
-                            # Log intrusion in MySQL and CSV
+                            # Send intrusion event to Cloud API, save CSV backup, and send email alert
                             log_intrusion(track_id, snapshot_path=snapshot_path)
 
                             # Mark ID as processed after successful logging

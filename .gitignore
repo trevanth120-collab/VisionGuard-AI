@@ -30,3 +30,9 @@ snapshots/
 yolo11n.pt
 
 intrusion_logs.csv
+
+# Local backup files
+main_backup.py
+video_stream_backup.py
+
+isrgrootx1.pem

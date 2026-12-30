@@ -1,0 +1,9 @@
+
+ultralytics==8.4.263
+opencv-python==5.1.0.95
+numpy==2.5.5
+torch==2.14.1+cu130
+torchvision==0.29.1+cu130
+torchaudio==2.11.0+cu130
+mysql-connector-python==26.10.0
+python-dotenv==1.2.5

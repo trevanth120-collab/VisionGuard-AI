@@ -11,13 +11,16 @@ import {
 } from 'recharts'
 import './App.css'
 
-const API_URL = 'http://127.0.0.1:8000'
+// LOCAL API: Camera and live video
+const LOCAL_API_URL = 'http://127.0.0.1:8000'
+
+// CLOUD API: TiDB analytics and event history
+const CLOUD_API_URL = 'http://127.0.0.1:8001'
 
 function App() {
   // Dashboard states
   const [analytics, setAnalytics] = useState(null)
   const [events, setEvents] = useState([])
-  const [snapshots, setSnapshots] = useState([])
   const [isOnline, setIsOnline] = useState(false)
   const [error, setError] = useState('')
 
@@ -44,16 +47,28 @@ function App() {
   const [cameraLoading, setCameraLoading] = useState(false)
 
   // Settings
-  const [autoRefresh, setAutoRefresh] = useState(() => JSON.parse(localStorage.getItem('autoRefresh') ?? 'true'))
-  const [refreshInterval, setRefreshInterval] = useState(() => Number(localStorage.getItem('refreshInterval') ?? 10000))
-  const [alertDuration, setAlertDuration] = useState(() => Number(localStorage.getItem('alertDuration') ?? 5000))
-  const [soundEnabled, setSoundEnabled] = useState(() => JSON.parse(localStorage.getItem('soundEnabled') ?? 'true'))
+  const [autoRefresh, setAutoRefresh] = useState(
+    () => JSON.parse(localStorage.getItem('autoRefresh') ?? 'true')
+  )
+
+  const [refreshInterval, setRefreshInterval] = useState(
+    () => Number(localStorage.getItem('refreshInterval') ?? 10000)
+  )
+
+  const [alertDuration, setAlertDuration] = useState(
+    () => Number(localStorage.getItem('alertDuration') ?? 5000)
+  )
+
+  const [soundEnabled, setSoundEnabled] = useState(
+    () => JSON.parse(localStorage.getItem('soundEnabled') ?? 'true')
+  )
+
   // Intrusion alerts
   const [activeAlert, setActiveAlert] = useState(null)
   const latestEventIdRef = useRef(null)
   const audioContextRef = useRef(null)
 
-  // Navigation
+  // NAVIGATION
   function navigateTo(section) {
     setActiveSection(section)
 
@@ -128,7 +143,7 @@ function App() {
     }
   }
 
-  // START CAMERA
+  // START CAMERA - LOCAL API
   async function startCamera() {
     if (cameraLoading) return
 
@@ -137,7 +152,7 @@ function App() {
 
     try {
       const response = await fetch(
-        `${API_URL}/start_camera/${selectedCamera}`,
+        `${LOCAL_API_URL}/start_camera/${selectedCamera}`,
         { method: 'POST' }
       )
 
@@ -160,7 +175,7 @@ function App() {
     }
   }
 
-  // STOP CAMERA
+  // STOP CAMERA - LOCAL API
   async function stopCamera() {
     if (cameraLoading) return
 
@@ -170,7 +185,7 @@ function App() {
       setCameraStream(false)
 
       const response = await fetch(
-        `${API_URL}/stop_camera`,
+        `${LOCAL_API_URL}/stop_camera`,
         { method: 'POST' }
       )
 
@@ -190,18 +205,19 @@ function App() {
   }
 
   // SAVE SETTINGS IN BROWSER
-useEffect(() => {
-  localStorage.setItem('autoRefresh', JSON.stringify(autoRefresh))
-  localStorage.setItem('refreshInterval', String(refreshInterval))
-  localStorage.setItem('alertDuration', String(alertDuration))
-  localStorage.setItem('soundEnabled', JSON.stringify(soundEnabled))
-}, [
-  autoRefresh,
-  refreshInterval,
-  alertDuration,
-  soundEnabled
-])
-// FETCH DASHBOARD DATA
+  useEffect(() => {
+    localStorage.setItem('autoRefresh', JSON.stringify(autoRefresh))
+    localStorage.setItem('refreshInterval', String(refreshInterval))
+    localStorage.setItem('alertDuration', String(alertDuration))
+    localStorage.setItem('soundEnabled', JSON.stringify(soundEnabled))
+  }, [
+    autoRefresh,
+    refreshInterval,
+    alertDuration,
+    soundEnabled
+  ])
+
+  // FETCH DASHBOARD DATA - CLOUD API
   useEffect(() => {
     let isMounted = true
 
@@ -228,30 +244,22 @@ useEffect(() => {
 
         const [
           analyticsResponse,
-          eventsResponse,
-          snapshotsResponse
+          eventsResponse
         ] = await Promise.all([
-          fetch(`${API_URL}/analytics`),
-          fetch(`${API_URL}/events?${params.toString()}`),
-          fetch(`${API_URL}/snapshot_files`)
+          fetch(`${CLOUD_API_URL}/analytics`),
+          fetch(`${CLOUD_API_URL}/events?${params.toString()}`)
         ])
 
-        if (
-          !analyticsResponse.ok ||
-          !eventsResponse.ok ||
-          !snapshotsResponse.ok
-        ) {
-          throw new Error('Failed to fetch dashboard data')
+        if (!analyticsResponse.ok || !eventsResponse.ok) {
+          throw new Error('Failed to fetch cloud dashboard data')
         }
 
         const [
           analyticsData,
-          eventsData,
-          snapshotsData
+          eventsData
         ] = await Promise.all([
           analyticsResponse.json(),
-          eventsResponse.json(),
-          snapshotsResponse.json()
+          eventsResponse.json()
         ])
 
         if (!isMounted) return
@@ -259,9 +267,8 @@ useEffect(() => {
         setAnalytics(analyticsData)
         setEvents(eventsData.events || [])
         setTotalPages(eventsData.total_pages || 1)
-        setSnapshots(snapshotsData.snapshots || [])
 
-        // Detect newly recorded intrusion events
+        // DETECT NEW INTRUSION EVENTS
         if (eventsData.events?.length > 0) {
           const latestEvent = eventsData.events[0]
 
@@ -337,19 +344,6 @@ useEffect(() => {
   const todayIntrusions =
     analytics?.daily_statistics?.[today] ?? 0
 
-  // FIND LATEST SNAPSHOT FOR AN EVENT
-  function getSnapshotFilename(trackingId) {
-    const matchingSnapshots = snapshots
-      .filter(filename =>
-        filename.startsWith(`intrusion_${trackingId}_`)
-      )
-      .sort()
-
-    return matchingSnapshots.length > 0
-      ? matchingSnapshots[matchingSnapshots.length - 1]
-      : null
-  }
-
   // DASHBOARD UI
   return (
     <div className="app">
@@ -421,7 +415,7 @@ useEffect(() => {
             color: '#fb7185',
             marginBottom: '20px'
           }}>
-            API Error: {error}
+            Cloud API Error: {error}
           </p>
         )}
 
@@ -467,7 +461,7 @@ useEffect(() => {
               <h2 className={isOnline ? 'online' : ''}>
                 {isOnline ? 'Online' : 'Offline'}
               </h2>
-              <span>API connection status</span>
+              <span>Cloud API connection status</span>
             </div>
           </div>
         </section>
@@ -524,7 +518,7 @@ useEffect(() => {
           <div className="camera-container">
             {cameraStream ? (
               <img
-                src={`${API_URL}/video_feed`}
+                src={`${LOCAL_API_URL}/video_feed`}
                 alt="Live YOLO camera feed"
               />
             ) : (
@@ -543,7 +537,7 @@ useEffect(() => {
         <section className="chart-section" id="analytics">
           <div className="section-heading">
             <h2>Daily Intrusion Analytics</h2>
-            <span>Database activity</span>
+            <span>TiDB Cloud activity</span>
           </div>
 
           <div className="chart-container">
@@ -591,7 +585,7 @@ useEffect(() => {
         <section className="events-section" id="events">
           <div className="section-heading">
             <h2>Recent Intrusion Events</h2>
-            <span>Latest activity</span>
+            <span>Latest cloud activity</span>
           </div>
 
           {/* FILTERS */}
@@ -642,7 +636,7 @@ useEffect(() => {
             </button>
           </div>
 
-          {/* EVENTS TABLE WITH SNAPSHOTS */}
+          {/* EVENTS TABLE WITH CLOUDINARY SNAPSHOTS */}
           <div className="table-container">
             <table>
               <thead>
@@ -658,46 +652,41 @@ useEffect(() => {
 
               <tbody>
                 {events.length > 0 ? (
-                  events.map((event) => {
-                    const snapshotFilename =
-                      getSnapshotFilename(event.Tracking_ID)
+                  events.map((event) => (
+                    <tr key={event.id}>
+                      <td>#{event.id}</td>
+                      <td>{event.Date}</td>
+                      <td>{event.Time}</td>
+                      <td>{event.Tracking_ID}</td>
 
-                    return (
-                      <tr key={event.id}>
-                        <td>#{event.id}</td>
-                        <td>{event.Date}</td>
-                        <td>{event.Time}</td>
-                        <td>{event.Tracking_ID}</td>
+                      <td>
+                        <span className="event-badge">
+                          {event.Event_Type}
+                        </span>
+                      </td>
 
-                        <td>
-                          <span className="event-badge">
-                            {event.Event_Type}
+                      <td>
+                        {event.Snapshot_URL ? (
+                          <a
+                            href={event.Snapshot_URL}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Open full-size Cloudinary snapshot"
+                          >
+                            <img
+                              src={event.Snapshot_URL}
+                              alt={`Intrusion snapshot for tracking ID ${event.Tracking_ID}`}
+                              className="snapshot-thumbnail"
+                            />
+                          </a>
+                        ) : (
+                          <span className="no-snapshot">
+                            No snapshot
                           </span>
-                        </td>
-
-                        <td>
-                          {snapshotFilename ? (
-                            <a
-                              href={`${API_URL}/snapshots/${encodeURIComponent(snapshotFilename)}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              title="Open full-size snapshot"
-                            >
-                              <img
-                                src={`${API_URL}/snapshots/${encodeURIComponent(snapshotFilename)}`}
-                                alt={`Intrusion snapshot for tracking ID ${event.Tracking_ID}`}
-                                className="snapshot-thumbnail"
-                              />
-                            </a>
-                          ) : (
-                            <span className="no-snapshot">
-                              No snapshot
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })
+                        )}
+                      </td>
+                    </tr>
+                  ))
                 ) : (
                   <tr>
                     <td colSpan="6">
@@ -822,8 +811,8 @@ useEffect(() => {
             {/* BACKEND STATUS */}
             <div className="setting-card">
               <div>
-                <h3>Backend Connection</h3>
-                <p>FastAPI server connection status.</p>
+                <h3>Cloud Backend Connection</h3>
+                <p>FastAPI cloud server connection status.</p>
               </div>
 
               <span className={isOnline ? 'online' : ''}>
@@ -835,7 +824,7 @@ useEffect(() => {
             <div className="setting-card">
               <div>
                 <h3>Camera Status</h3>
-                <p>Current camera monitoring status.</p>
+                <p>Current local camera monitoring status.</p>
               </div>
 
               <span className={cameraStatus === 'running' ? 'online' : ''}>
