@@ -1,0 +1,3 @@
+from email_notifications import send_intrusion_email
+
+send_intrusion_email(999)
