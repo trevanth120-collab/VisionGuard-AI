@@ -15,7 +15,7 @@ import './App.css'
 const LOCAL_API_URL = 'http://127.0.0.1:8000'
 
 // CLOUD API: TiDB analytics and event history
-const CLOUD_API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8001'
+const CLOUD_API_URL = '/api'
 
 function App() {
   // Dashboard states
