@@ -197,7 +197,9 @@ def ingest_event(
 # =====================================
 
 @app.get("/analytics")
-def get_analytics():
+def get_analytics(
+    authenticated: bool = Depends(verify_api_key)
+):
 
     connection = None
     cursor = None
@@ -282,7 +284,8 @@ def get_events(
     tracking_id: int = None,
     event_type: str = None,
     page: int = Query(default=1, ge=1),
-    limit: int = Query(default=10, ge=1, le=100)
+    limit: int = Query(default=10, ge=1, le=100),
+    authenticated: bool = Depends(verify_api_key)
 ):
 
     connection = None
