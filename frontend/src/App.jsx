@@ -36,6 +36,7 @@ function App() {
 
   const [analytics, setAnalytics] = useState(null)
   const [events, setEvents] = useState([])
+  const [failedSnapshotIds, setFailedSnapshotIds] = useState(() => new Set())
   const [isOnline, setIsOnline] = useState(false)
   const [error, setError] = useState('')
 
@@ -956,25 +957,32 @@ function App() {
                       </td>
 
                       <td>
-                        {event.Snapshot_URL ? (
-                          <a
-                            href={event.Snapshot_URL}
-                            target="_blank"
-                            rel="noreferrer"
-                            title="Open full-size Cloudinary snapshot"
-                          >
-                            <img
-                              src={event.Snapshot_URL}
-                              alt={`Intrusion snapshot for tracking ID ${event.Tracking_ID}`}
-                              className="snapshot-thumbnail"
-                            />
-                          </a>
-                        ) : (
-                          <span className="no-snapshot">
-                            No snapshot
-                          </span>
-                        )}
-                      </td>
+  {event.Snapshot_URL && !failedSnapshotIds.has(event.id) ? (
+    <a
+      href={event.Snapshot_URL}
+      target="_blank"
+      rel="noreferrer"
+      title="Open full-size Cloudinary snapshot"
+    >
+      <img
+        src={event.Snapshot_URL}
+        alt={`Intrusion snapshot for tracking ID ${event.Tracking_ID}`}
+        className="snapshot-thumbnail"
+        onError={() => {
+          setFailedSnapshotIds((previousIds) => {
+            const updatedIds = new Set(previousIds)
+            updatedIds.add(event.id)
+            return updatedIds
+          })
+        }}
+      />
+    </a>
+  ) : (
+    <span className="no-snapshot">
+      {event.Snapshot_URL ? 'Snapshot deleted' : 'No snapshot'}
+    </span>
+  )}
+</td>
                     </tr>
                   ))
                 ) : (
