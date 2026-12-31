@@ -1,7 +1,20 @@
 
+import { verifySession } from '../lib/auth.js'
+
 const CLOUD_API_URL = 'https://visionguard-ai-52wz.onrender.com'
 
 export async function GET(request) {
+  // Verify admin session
+  if (!verifySession(request)) {
+    return Response.json(
+      { detail: 'Unauthorized. Please log in.' },
+      {
+        status: 401,
+        headers: { 'Cache-Control': 'no-store' }
+      }
+    )
+  }
+
   const apiKey = process.env.VISIONGUARD_API_KEY
 
   if (!apiKey) {

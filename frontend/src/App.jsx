@@ -18,7 +18,22 @@ const LOCAL_API_URL = 'http://127.0.0.1:8000'
 const CLOUD_API_URL = '/api'
 
 function App() {
-  // Dashboard states
+
+  // =====================================
+  // AUTHENTICATION STATES
+  // =====================================
+
+  const [authChecked, setAuthChecked] = useState(false)
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [loginUsername, setLoginUsername] = useState('')
+  const [loginPassword, setLoginPassword] = useState('')
+  const [loginError, setLoginError] = useState('')
+  const [loginLoading, setLoginLoading] = useState(false)
+
+  // =====================================
+  // DASHBOARD STATES
+  // =====================================
+
   const [analytics, setAnalytics] = useState(null)
   const [events, setEvents] = useState([])
   const [isOnline, setIsOnline] = useState(false)
@@ -68,7 +83,132 @@ function App() {
   const latestEventIdRef = useRef(null)
   const audioContextRef = useRef(null)
 
+  // =====================================
+  // CHECK EXISTING LOGIN SESSION
+  // =====================================
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function checkSession() {
+      try {
+        const response = await fetch('/api/me', {
+          credentials: 'same-origin'
+        })
+
+        if (isMounted) {
+          setIsAuthenticated(response.ok)
+        }
+
+      } catch (error) {
+        if (isMounted) {
+          setIsAuthenticated(false)
+        }
+
+      } finally {
+        if (isMounted) {
+          setAuthChecked(true)
+        }
+      }
+    }
+
+    checkSession()
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  // =====================================
+  // LOGIN
+  // =====================================
+
+  async function handleLogin(e) {
+    e.preventDefault()
+
+    if (loginLoading) return
+
+    setLoginLoading(true)
+    setLoginError('')
+
+    try {
+      const response = await fetch('/api/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          username: loginUsername,
+          password: loginPassword
+        })
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Invalid username or password')
+      }
+
+      setIsAuthenticated(true)
+      setLoginPassword('')
+      setLoginError('')
+
+    } catch (err) {
+      setLoginError(err.message || 'Login failed. Please try again.')
+
+    } finally {
+      setLoginLoading(false)
+    }
+  }
+
+  // =====================================
+  // LOGOUT
+  // =====================================
+
+  async function handleLogout() {
+    try {
+      const response = await fetch('/api/logout', {
+        method: 'POST',
+        credentials: 'same-origin'
+      })
+
+      if (!response.ok) {
+        throw new Error('Logout failed')
+      }
+
+      // Stop local camera if it is running
+      if (cameraStream) {
+        try {
+          await fetch(`${LOCAL_API_URL}/stop_camera`, {
+            method: 'POST'
+          })
+        } catch (error) {
+          console.error('Camera stop error:', error)
+        }
+      }
+
+      setIsAuthenticated(false)
+      setAnalytics(null)
+      setEvents([])
+      setIsOnline(false)
+      setError('')
+      setCameraStream(false)
+      setCameraStatus('stopped')
+      setActiveAlert(null)
+      setLoginUsername('')
+      setLoginPassword('')
+      setLoginError('')
+
+    } catch (err) {
+      alert(err.message)
+    }
+  }
+
+  // =====================================
   // NAVIGATION
+  // =====================================
+
   function navigateTo(section) {
     setActiveSection(section)
 
@@ -77,7 +217,10 @@ function App() {
     })
   }
 
+  // =====================================
   // PLAY INTRUSION NOTIFICATION SOUND
+  // =====================================
+
   function playNotificationSound() {
     try {
       const AudioContext =
@@ -125,7 +268,10 @@ function App() {
     }
   }
 
+  // =====================================
   // ENABLE / DISABLE SOUND
+  // =====================================
+
   function handleSoundToggle(enabled) {
     setSoundEnabled(enabled)
 
@@ -143,7 +289,10 @@ function App() {
     }
   }
 
+  // =====================================
   // START CAMERA - LOCAL API
+  // =====================================
+
   async function startCamera() {
     if (cameraLoading) return
 
@@ -175,7 +324,10 @@ function App() {
     }
   }
 
+  // =====================================
   // STOP CAMERA - LOCAL API
+  // =====================================
+
   async function stopCamera() {
     if (cameraLoading) return
 
@@ -204,7 +356,10 @@ function App() {
     }
   }
 
+  // =====================================
   // SAVE SETTINGS IN BROWSER
+  // =====================================
+
   useEffect(() => {
     localStorage.setItem('autoRefresh', JSON.stringify(autoRefresh))
     localStorage.setItem('refreshInterval', String(refreshInterval))
@@ -217,8 +372,17 @@ function App() {
     soundEnabled
   ])
 
+  // =====================================
   // FETCH DASHBOARD DATA - CLOUD API
+  // =====================================
+
   useEffect(() => {
+
+    // Do not fetch dashboard data before login
+    if (!isAuthenticated) {
+      return
+    }
+
     let isMounted = true
 
     async function fetchDashboardData() {
@@ -246,8 +410,12 @@ function App() {
           analyticsResponse,
           eventsResponse
         ] = await Promise.all([
-          fetch(`${CLOUD_API_URL}/analytics`),
-          fetch(`${CLOUD_API_URL}/events?${params.toString()}`)
+          fetch(`${CLOUD_API_URL}/analytics`, {
+            credentials: 'same-origin'
+          }),
+          fetch(`${CLOUD_API_URL}/events?${params.toString()}`, {
+            credentials: 'same-origin'
+          })
         ])
 
         if (!analyticsResponse.ok || !eventsResponse.ok) {
@@ -323,6 +491,7 @@ function App() {
     }
 
   }, [
+    isAuthenticated,
     currentPage,
     appliedFilters,
     autoRefresh,
@@ -331,7 +500,10 @@ function App() {
     soundEnabled
   ])
 
+  // =====================================
   // ANALYTICS
+  // =====================================
+
   const today = new Date().toLocaleDateString('en-CA')
 
   const chartData = Object.entries(
@@ -344,7 +516,117 @@ function App() {
   const todayIntrusions =
     analytics?.daily_statistics?.[today] ?? 0
 
+  // =====================================
+  // AUTHENTICATION LOADING SCREEN
+  // =====================================
+
+  if (!authChecked) {
+    return (
+      <div style={loginStyles.page}>
+        <div style={loginStyles.card}>
+          <div style={loginStyles.logo}>🛡️</div>
+          <h1 style={loginStyles.title}>VisionGuard AI</h1>
+          <p style={loginStyles.subtitle}>
+            Verifying secure session...
+          </p>
+          <div style={loginStyles.loader}></div>
+        </div>
+      </div>
+    )
+  }
+
+  // =====================================
+  // LOGIN SCREEN
+  // =====================================
+
+  if (!isAuthenticated) {
+    return (
+      <div style={loginStyles.page}>
+        <div style={loginStyles.card}>
+
+          <div style={loginStyles.logo}>🛡️</div>
+
+          <h1 style={loginStyles.title}>
+            VisionGuard AI
+          </h1>
+
+          <p style={loginStyles.subtitle}>
+            Smart Surveillance & Security Monitoring
+          </p>
+
+          <div style={loginStyles.divider}></div>
+
+          <h2 style={loginStyles.heading}>
+            Secure Dashboard Login
+          </h2>
+
+          <p style={loginStyles.description}>
+            Sign in to access your surveillance dashboard.
+          </p>
+
+          <form onSubmit={handleLogin}>
+
+            <label style={loginStyles.label}>
+              Username
+            </label>
+
+            <input
+              type="text"
+              value={loginUsername}
+              onChange={(e) => setLoginUsername(e.target.value)}
+              placeholder="Enter username"
+              autoComplete="username"
+              required
+              style={loginStyles.input}
+            />
+
+            <label style={loginStyles.label}>
+              Password
+            </label>
+
+            <input
+              type="password"
+              value={loginPassword}
+              onChange={(e) => setLoginPassword(e.target.value)}
+              placeholder="Enter password"
+              autoComplete="current-password"
+              required
+              style={loginStyles.input}
+            />
+
+            {loginError && (
+              <p style={loginStyles.error}>
+                {loginError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={loginLoading}
+              style={{
+                ...loginStyles.loginButton,
+                opacity: loginLoading ? 0.7 : 1,
+                cursor: loginLoading ? 'wait' : 'pointer'
+              }}
+            >
+              {loginLoading ? 'Authenticating...' : 'Sign In Securely'}
+            </button>
+
+          </form>
+
+          <p style={loginStyles.security}>
+            🔒 Protected access · Secure session authentication
+          </p>
+
+        </div>
+      </div>
+    )
+  }
+
+  // =====================================
   // DASHBOARD UI
+  // =====================================
+
   return (
     <div className="app">
 
@@ -388,6 +670,14 @@ function App() {
             Settings
           </button>
         </nav>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          style={loginStyles.logoutButton}
+        >
+          Sign Out
+        </button>
 
         <div className="sidebar-footer">
           AI Surveillance System
@@ -842,6 +1132,137 @@ function App() {
       </main>
     </div>
   )
+}
+
+// =====================================
+// LOGIN SCREEN STYLES
+// =====================================
+
+const loginStyles = {
+  page: {
+    minHeight: '100vh',
+    display: 'flex',
+    justifyContent: 'center',
+    alignItems: 'center',
+    background: 'linear-gradient(135deg, #07111f, #101d32, #07111f)',
+    padding: '20px',
+    fontFamily: 'Arial, sans-serif'
+  },
+
+  card: {
+    width: '100%',
+    maxWidth: '420px',
+    padding: '38px 32px',
+    background: '#111d2e',
+    border: '1px solid #263b55',
+    borderRadius: '18px',
+    boxShadow: '0 20px 60px rgba(0,0,0,0.4)',
+    color: '#ffffff',
+    textAlign: 'center'
+  },
+
+  logo: {
+    fontSize: '48px',
+    marginBottom: '12px'
+  },
+
+  title: {
+    fontSize: '28px',
+    margin: '0 0 10px',
+    color: '#f1f5f9'
+  },
+
+  subtitle: {
+    color: '#94a3b8',
+    fontSize: '13px',
+    lineHeight: 1.6
+  },
+
+  divider: {
+    height: '1px',
+    background: '#263b55',
+    margin: '25px 0'
+  },
+
+  heading: {
+    fontSize: '20px',
+    marginBottom: '8px'
+  },
+
+  description: {
+    color: '#94a3b8',
+    fontSize: '13px',
+    marginBottom: '25px'
+  },
+
+  label: {
+    display: 'block',
+    textAlign: 'left',
+    color: '#cbd5e1',
+    fontSize: '13px',
+    marginBottom: '8px',
+    marginTop: '16px'
+  },
+
+  input: {
+    width: '100%',
+    boxSizing: 'border-box',
+    padding: '13px',
+    borderRadius: '8px',
+    border: '1px solid #34465f',
+    background: '#0b1524',
+    color: '#ffffff',
+    fontSize: '14px',
+    outline: 'none'
+  },
+
+  error: {
+    color: '#fb7185',
+    background: 'rgba(251,113,133,0.1)',
+    padding: '10px',
+    borderRadius: '7px',
+    fontSize: '13px',
+    marginTop: '16px'
+  },
+
+  loginButton: {
+    width: '100%',
+    marginTop: '25px',
+    padding: '14px',
+    background: '#0284c7',
+    color: '#ffffff',
+    border: 'none',
+    borderRadius: '8px',
+    fontSize: '15px',
+    fontWeight: 'bold'
+  },
+
+  security: {
+    color: '#64748b',
+    fontSize: '11px',
+    marginTop: '25px'
+  },
+
+  logoutButton: {
+    margin: '20px 15px',
+    padding: '11px',
+    width: 'calc(100% - 30px)',
+    background: '#7f1d1d',
+    color: '#ffffff',
+    border: 'none',
+    borderRadius: '7px',
+    cursor: 'pointer'
+  },
+
+  loader: {
+    width: '24px',
+    height: '24px',
+    border: '3px solid #334155',
+    borderTop: '3px solid #38bdf8',
+    borderRadius: '50%',
+    margin: '25px auto 0',
+    animation: 'vg-spin 1s linear infinite'
+  }
 }
 
 export default App
